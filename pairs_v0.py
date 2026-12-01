@@ -1,33 +1,13 @@
-from collections import defaultdict
+from collections import defaultdict; import csv
 
-stocksA = [
-    '$100', '$104', '$105', '$103', '$102',
-    '$99',  '$98',  '$100', '$102', '$104',
-    '$103', '$107', '$108', '$104', '$110',
-    '$100', '$99',  '$102', '$103', '$105',
-    '$104',
-]
+stocksA = []; stocksB = []; sessions = []
 
-stocksB = [
-    '$100', '$100', '$101', '$103', '$104',
-    '$104', '$105', '$103', '$103', '$103',
-    '$102', '$102', '$102', '$104', '$103',
-    '$105', '$106', '$104', '$103', '$104',
-    '$103',
-]
-
-sessions = [
-    'close', 'close', 'open', 'close', 'open',
-    'close', 'open',  'close', 'open', 'close',
-    'open',  'close', 'open',  'close', 'open',
-    'close', 'open',  'close', 'open', 'close',
-    'open',
-]
-
-# convert stock arrays to floats and remove $
-for i in range(len(stocksA)):
-    stocksA[i] = float(stocksA[i][1:])
-    stocksB[i] = float(stocksB[i][1:])
+with open('toy_prices.csv', newline='') as csvfile:
+    reader = csv.DictReader(csvfile)
+    for row in reader:
+        stocksA.append(float(row['price_a']))
+        stocksB.append(float(row['price_b']))
+        sessions.append(row['session'])
 
 # make shares, entry price, exit price, action pending, realized pnl
 shares = defaultdict(float)
