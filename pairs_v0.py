@@ -37,8 +37,10 @@ realizedPnL = 0.0
 
 
 for stockA, stockB, session in zip(stocksA, stocksB, sessions):
+    # calculate difference in stock prices
     spread = stockA - stockB
 
+    # if it is a market close indicate what to do at open (entry/exit) and whether to short or buy
     if session == 'close':
         if spread >= 4 and shares['A'] == 0:
             pendingAction = 'entry'
@@ -50,6 +52,7 @@ for stockA, stockB, session in zip(stocksA, stocksB, sessions):
         if shares['A'] > 0 and spread >= 0:
             pendingAction = 'exit'
 
+    # if it is a market open based on the pending action, enter and short/buy each stock OR exit and calculate realized PnL and sell our shares
     if session == 'open':
         if pendingAction == 'entry':
             shares['A'] -= 1
@@ -69,7 +72,8 @@ for stockA, stockB, session in zip(stocksA, stocksB, sessions):
             shares['B'] = 0
             exitPrice.append([stockA, stockB])
             pendingAction = None
-        
+
+    # calculate unrealized PnL
     if shares['A'] == 0:
         unrealizedPnL = 0.0
     if shares['A'] != 0:
