@@ -2,6 +2,7 @@ from collections import defaultdict
 import csv
 from statistics import mean, stdev
 from datetime import date as dt
+import matplotlib.pyplot as plt
 
 stocksA = []; stocksB = []; sessions = []; dates = []
 
@@ -14,31 +15,46 @@ with open('events.csv', newline='') as csvfile:
         sessions.append(row['session'])
         dates.append(row['Date'])
 
-splitIndex = 0
+splitIndex = None
 for i, date in enumerate(dates):
     if date >= '2025-01-01':
         splitIndex = i
         break
+if not splitIndex:
+    raise ValueError('No testing period found')
 
 trainingSpreads = [
     a - b
     for a, b, session in zip(stocksA[:splitIndex], stocksB[:splitIndex], sessions[:splitIndex])
     if session == 'close'
 ]
+
+if len(trainingSpreads) < 2:
+    raise ValueError('Fewer than two training closing observations')
+
 # get mean and std then initialize z function
 trainingMean = mean(trainingSpreads)
 trainingSTD = stdev(trainingSpreads)
 
+if trainingSTD == 0:
+    raise ValueError('Standard deviation equals 0')
+
 def z(x, mean, std):
-    return (x - mean) / std if std != 0 else 0
+    return (x - mean) / std
 
 costBps = 1
 totalCosts = 0.0
 
-capital = 100000; numShares = 0; equityCurve = [{'date': '2025-01-01', 'session': 'initial', 'grossEquity': capital, 'netEquity': capital - totalCosts}]
+capital = 100000
+if capital < 0:
+    raise ValueError('Starting capital must be positive')
+
+grossPeakEquity = capital; netPeakEquity = capital - totalCosts; grossMaxDrawdown = 0; netMaxDrawdown = 0
+equityCurve = [{'date': '2025-01-01', 'session': 'initial', 'grossEquity': capital, 'netEquity': capital - totalCosts}]
+zScoreHistory = []
 # make shares, entry price, exit price, action pending, realized pnl
 shares = defaultdict(float)
-entryPrice = []; exitPrice = []
+entryPrice = []
 pendingAction = None
 prevDate = 0; prevZ = 0
 realizedPnL = 0.0
@@ -46,6 +62,8 @@ realizedPnL = 0.0
 # initialize log to track trades :p
 tradeLog = []
 
+if 'close' not in session:
+    raise ValueError('No closes in testing period')
 
 for stockA, stockB, session, date in zip(stocksA[splitIndex:], stocksB[splitIndex:], sessions[splitIndex:], dates[splitIndex:]):
 
@@ -55,6 +73,7 @@ for stockA, stockB, session, date in zip(stocksA[splitIndex:], stocksB[splitInde
         # calculate difference in stock prices
         spread = stockA - stockB
         zScore = z(spread, trainingMean, trainingSTD)
+        zScoreHistory.append({'date': date, 'zScore': zScore})
 
         if zScore >= 2 and shares['A'] == 0:
             pendingAction = 'entry'
@@ -101,7 +120,6 @@ for stockA, stockB, session, date in zip(stocksA[splitIndex:], stocksB[splitInde
             tradeLog[-1].update({'exitSignalDate': prevDate, 'exitSignalZScore': prevZ, 'exitDate': date, 'exitPriceA': stockA, 'exitPriceB': stockB, 'realizedPnL': tradeRealizedPnL, 'Holding Days': (dt.fromisoformat(date) - dt.fromisoformat(tradeLog[-1]['executionDate'])).days, 'exitCost': exitCost, 'totalTradeCost': tradeLog[-1]['entryCost'] + exitCost, 'netRealizedPnL': tradeRealizedPnL - (tradeLog[-1]['entryCost'] + exitCost)})
             shares['A'] = 0
             shares['B'] = 0
-            exitPrice.append([stockA, stockB])
             pendingAction = None
 
     # calculate unrealized PnL
@@ -110,8 +128,14 @@ for stockA, stockB, session, date in zip(stocksA[splitIndex:], stocksB[splitInde
     if shares['A'] != 0:
         unrealizedPnL = shares['A'] * (stockA - entryPrice[-1][0]) + shares['B'] * (stockB - entryPrice[-1][1])
     
-    # equity curve :P
-    equityCurve.append({'date': date, 'session': session, 'grossEquity': capital + realizedPnL + unrealizedPnL, 'netEquity': capital + realizedPnL + unrealizedPnL - totalCosts})
+    # equity curve and drawdown :P
+    grossEquity = capital + realizedPnL + unrealizedPnL
+    netEquity = grossEquity - totalCosts
+    equityCurve.append({'date': date, 'session': session, 'grossEquity': grossEquity, 'netEquity': netEquity})
+    grossPeakEquity = max(grossPeakEquity, grossEquity)
+    netPeakEquity = max(netPeakEquity, netEquity)
+    grossMaxDrawdown = max(grossMaxDrawdown, (grossPeakEquity - grossEquity) / grossPeakEquity * 100)
+    netMaxDrawdown = max(netMaxDrawdown, (netPeakEquity - netEquity) / netPeakEquity * 100)
 
 for trade in tradeLog:
     if 'Holding Days' not in trade:
@@ -136,10 +160,10 @@ print('Gross win rate:', len([trade for trade in completedTrades if trade['reali
 print('Net win rate:', len([trade for trade in completedTrades if trade['netRealizedPnL'] > 0]) / len(completedTrades)) if completedTrades else print('Win rate: N/A')
 print('Gross average realized P&L:', sum(trade['realizedPnL'] for trade in completedTrades) / len(completedTrades)) if completedTrades else print('Average realized P&L: N/A')
 print('Net average realized P&L:', sum(trade['netRealizedPnL'] for trade in completedTrades) / len(completedTrades)) if completedTrades else print('Average realized P&L: N/A')
-print('Gross largest realized profit:', max(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized profit: N/A')
-print('Net largest realized profit:', max(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized profit: N/A')
-print('Gross largest realized loss:', min(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized loss: N/A')
-print('Net largest realized loss:', min(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized loss: N/A')
+print('Gross best realized trade:', max(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized profit: N/A')
+print('Net best realized trade:', max(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized profit: N/A')
+print('Gross worst realized trade:', min(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized loss: N/A')
+print('Net worst realized trade:', min(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized loss: N/A')
 print('Gross cumulative realized P&L:', sum(trade['realizedPnL'] for trade in completedTrades))
 print('Net cumulative realized P&L:', sum(trade['netRealizedPnL'] for trade in completedTrades))
 print('Gross unrealized P&L:', unrealizedPnL)
@@ -150,6 +174,83 @@ else:
 print('Gross total P&L:', realizedPnL + unrealizedPnL)
 print('Total transaction costs:', totalCosts)
 print('Net total P&L:', realizedPnL + unrealizedPnL - totalCosts)
+print('Gross percentage return:', (equityCurve[-1]['grossEquity'] - equityCurve[0]['grossEquity']) / equityCurve[0]['grossEquity'] * 100, '%')
+print('Net percentage return:', (equityCurve[-1]['netEquity'] - equityCurve[0]['netEquity']) / equityCurve[0]['netEquity'] * 100, '%')
+print('Gross maximum drawdown:', grossMaxDrawdown)
+print('Net maximum drawdown:', netMaxDrawdown)
+
+# extract from equitycurve
+ePltDates = []
+pltGrossEquity = []
+pltNetEquity = []
+for d in equityCurve:
+    ePltDates.append(dt.fromisoformat(d['date'])); pltGrossEquity.append(d['grossEquity']); pltNetEquity.append(d['netEquity'])
+
+# initialize equity plot!
+fig, ax = plt.subplots(figsize=(10,5))
+ax.axhline(capital, linestyle='--', linewidth=2, label='Starting Capital', color='black')
+ax.plot(ePltDates, pltGrossEquity, label='Gross Equity', linewidth=2)
+ax.plot(ePltDates, pltNetEquity, label='Net Equity', linewidth=2)
+
+# labels bleh
+ax.set_title('Gross vs. Net Equity')
+ax.set_xlabel('Date')
+ax.set_ylabel('Portfolio equity ($)')
+ax.legend()
+
+ax.ticklabel_format(useOffset=False, axis='y')
+
+# save it
+fig.tight_layout()
+plt.savefig('equity_curve.png', bbox_inches='tight')
+plt.show()
+
+#extract from zScoreHistory
+pltZScore = []
+zPltDates = []
+for d in zScoreHistory:
+    pltZScore.append(d['zScore']); zPltDates.append(dt.fromisoformat(d['date']))
+
+
+#markers
+shortDates = []
+shortZScores = []
+longDates = []
+longZScores = []
+exitDates = []
+exitZScores = []
+
+for trade in tradeLog:
+    if trade['direction'] == 'Short Spread':
+        shortDates.append(dt.fromisoformat(trade['signalDate'])); shortZScores.append(trade['signalZScore'])
+    else:
+        longDates.append(dt.fromisoformat(trade['signalDate'])); longZScores.append(trade['signalZScore'])
+
+    if 'exitDate' in trade:
+        exitDates.append(dt.fromisoformat(trade['exitSignalDate'])); exitZScores.append(trade['exitSignalZScore'])
+
+#initialize z score plot
+fig, ax = plt.subplots(figsize=(10,5))
+ax.axhline(2, linestyle='--', linewidth=2, color='red')
+ax.axhline(-2, linestyle='--', linewidth=2, color='red')
+ax.axhline(0, linestyle='--', linewidth=2, color='grey')
+ax.plot(zPltDates, pltZScore, label='Z-Score', linewidth=2)
+ax.scatter(shortDates, shortZScores, marker='v', color='red', label='Short Entry')
+ax.scatter(longDates, longZScores, marker='^', color='green', label='Long Entry')
+ax.scatter(exitDates, exitZScores, marker='o', color='orange', label='Exit Signal')
+
+#labels
+ax.set_title('Z-Score Spread')
+ax.set_xlabel('Date')
+ax.set_ylabel('Z-Score')
+ax.legend()
+
+ax.ticklabel_format(useOffset=False, axis='y')
+
+# save it
+fig.tight_layout()
+plt.savefig('zscore_plot.png', bbox_inches='tight')
+plt.show()
 
 
 

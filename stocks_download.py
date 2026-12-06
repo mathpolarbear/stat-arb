@@ -1,6 +1,6 @@
-import yfinance as yf; import numpy as np; import pandas as pd
+import yfinance as yf; import pandas as pd
 
-df = yf.download(tickers=['IVV', 'SPY'], start='2024-01-01', end='2026-01-1', interval='1d')
+df = yf.download(tickers=['IVV', 'SPY'], start='2024-01-01', end='2026-01-1', interval='1d', auto_adjust=True)
 
 
 events = []
