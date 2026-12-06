@@ -1,3 +1,6 @@
+# ==================================================
+# Imports
+# ==================================================
 from collections import defaultdict
 import csv
 from statistics import mean, stdev
@@ -6,7 +9,9 @@ import matplotlib.pyplot as plt
 
 stocksA = []; stocksB = []; sessions = []; dates = []
 
-# get data from csv!
+# ==================================================
+# Get Historical Data
+# ==================================================
 with open('events.csv', newline='') as csvfile:
     reader = csv.DictReader(csvfile)
     for row in reader:
@@ -20,9 +25,12 @@ for i, date in enumerate(dates):
     if date >= '2025-01-01':
         splitIndex = i
         break
-if not splitIndex:
+if splitIndex is None:
     raise ValueError('No testing period found')
 
+# ==================================================
+# Training Statistics
+# ==================================================
 trainingSpreads = [
     a - b
     for a, b, session in zip(stocksA[:splitIndex], stocksB[:splitIndex], sessions[:splitIndex])
@@ -42,12 +50,15 @@ if trainingSTD == 0:
 def z(x, mean, std):
     return (x - mean) / std
 
+# ==================================================
+# Backtest Variable Initialization
+# ==================================================
 costBps = 1
 totalCosts = 0.0
 
 capital = 100000
-if capital < 0:
-    raise ValueError('Starting capital must be positive')
+if capital <= 0:
+    raise ValueError('Starting capital must be greater than 0')
 
 grossPeakEquity = capital; netPeakEquity = capital - totalCosts; grossMaxDrawdown = 0; netMaxDrawdown = 0
 equityCurve = [{'date': '2025-01-01', 'session': 'initial', 'grossEquity': capital, 'netEquity': capital - totalCosts}]
@@ -62,7 +73,10 @@ realizedPnL = 0.0
 # initialize log to track trades :p
 tradeLog = []
 
-if 'close' not in session:
+# ==================================================
+# Trading Engine
+# ==================================================
+if 'close' not in sessions[splitIndex:]:
     raise ValueError('No closes in testing period')
 
 for stockA, stockB, session, date in zip(stocksA[splitIndex:], stocksB[splitIndex:], sessions[splitIndex:], dates[splitIndex:]):
@@ -146,8 +160,9 @@ completedTrades = [trade for trade in tradeLog if 'exitDate' in trade]
 
 for trade in tradeLog:
     print(trade)
-
-# print results
+# ==================================================
+# Performance
+# ==================================================
 print('Total entries:', len(tradeLog))
 print('Completed trades:', len(completedTrades)) 
 print('Open positions:', len(tradeLog) - len(completedTrades)) 
@@ -160,10 +175,10 @@ print('Gross win rate:', len([trade for trade in completedTrades if trade['reali
 print('Net win rate:', len([trade for trade in completedTrades if trade['netRealizedPnL'] > 0]) / len(completedTrades)) if completedTrades else print('Win rate: N/A')
 print('Gross average realized P&L:', sum(trade['realizedPnL'] for trade in completedTrades) / len(completedTrades)) if completedTrades else print('Average realized P&L: N/A')
 print('Net average realized P&L:', sum(trade['netRealizedPnL'] for trade in completedTrades) / len(completedTrades)) if completedTrades else print('Average realized P&L: N/A')
-print('Gross best realized trade:', max(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized profit: N/A')
-print('Net best realized trade:', max(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized profit: N/A')
-print('Gross worst realized trade:', min(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized loss: N/A')
-print('Net worst realized trade:', min(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Largest realized loss: N/A')
+print('Gross best realized trade:', max(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Gross best realized trade: N/A')
+print('Net best realized trade:', max(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Net best realized trade: N/A')
+print('Gross worst realized trade:', min(trade['realizedPnL'] for trade in completedTrades)) if completedTrades else print('Gross worst realized trade: N/A')
+print('Net worst realized trade:', min(trade['netRealizedPnL'] for trade in completedTrades)) if completedTrades else print('Net worst realized trade: N/A')
 print('Gross cumulative realized P&L:', sum(trade['realizedPnL'] for trade in completedTrades))
 print('Net cumulative realized P&L:', sum(trade['netRealizedPnL'] for trade in completedTrades))
 print('Gross unrealized P&L:', unrealizedPnL)
@@ -176,9 +191,12 @@ print('Total transaction costs:', totalCosts)
 print('Net total P&L:', realizedPnL + unrealizedPnL - totalCosts)
 print('Gross percentage return:', (equityCurve[-1]['grossEquity'] - equityCurve[0]['grossEquity']) / equityCurve[0]['grossEquity'] * 100, '%')
 print('Net percentage return:', (equityCurve[-1]['netEquity'] - equityCurve[0]['netEquity']) / equityCurve[0]['netEquity'] * 100, '%')
-print('Gross maximum drawdown:', grossMaxDrawdown)
-print('Net maximum drawdown:', netMaxDrawdown)
+print('Gross maximum drawdown:', grossMaxDrawdown, '%')
+print('Net maximum drawdown:', netMaxDrawdown, '%')
 
+# ==================================================
+# Visualizations
+# ==================================================
 # extract from equitycurve
 ePltDates = []
 pltGrossEquity = []
@@ -188,7 +206,8 @@ for d in equityCurve:
 
 # initialize equity plot!
 fig, ax = plt.subplots(figsize=(10,5))
-ax.axhline(capital, linestyle='--', linewidth=2, label='Starting Capital', color='black')
+ax.axhline(capital, linestyle='--', linewidth=2,
+ label='Starting Capital', color='black')
 ax.plot(ePltDates, pltGrossEquity, label='Gross Equity', linewidth=2)
 ax.plot(ePltDates, pltNetEquity, label='Net Equity', linewidth=2)
 
