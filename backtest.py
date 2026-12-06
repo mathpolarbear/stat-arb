@@ -69,6 +69,7 @@ entryPrice = []
 pendingAction = None
 prevDate = 0; prevZ = 0
 realizedPnL = 0.0
+zThreshold = 1.25
 
 # initialize log to track trades :p
 tradeLog = []
@@ -89,9 +90,9 @@ for stockA, stockB, session, date in zip(stocksA[splitIndex:], stocksB[splitInde
         zScore = z(spread, trainingMean, trainingSTD)
         zScoreHistory.append({'date': date, 'zScore': zScore})
 
-        if zScore >= 2 and shares['A'] == 0:
+        if zScore >= zThreshold and shares['A'] == 0:
             pendingAction = 'entry'
-        if zScore <= -2 and shares['A'] == 0:
+        if zScore <= -zThreshold and shares['A'] == 0:
             pendingAction = 'reverseEntry'
 
         if shares['A'] < 0 and zScore <= 0:
@@ -222,7 +223,6 @@ ax.ticklabel_format(useOffset=False, axis='y')
 # save it
 fig.tight_layout()
 plt.savefig('equity_curve.png', bbox_inches='tight')
-plt.show()
 
 #extract from zScoreHistory
 pltZScore = []
@@ -249,25 +249,25 @@ for trade in tradeLog:
         exitDates.append(dt.fromisoformat(trade['exitSignalDate'])); exitZScores.append(trade['exitSignalZScore'])
 
 #initialize z score plot
-fig, ax = plt.subplots(figsize=(10,5))
-ax.axhline(2, linestyle='--', linewidth=2, color='red')
-ax.axhline(-2, linestyle='--', linewidth=2, color='red')
-ax.axhline(0, linestyle='--', linewidth=2, color='grey')
-ax.plot(zPltDates, pltZScore, label='Z-Score', linewidth=2)
-ax.scatter(shortDates, shortZScores, marker='v', color='red', label='Short Entry')
-ax.scatter(longDates, longZScores, marker='^', color='green', label='Long Entry')
-ax.scatter(exitDates, exitZScores, marker='o', color='orange', label='Exit Signal')
+fig2, ax2 = plt.subplots(figsize=(10,5))
+ax2.axhline(zThreshold, linestyle='--', linewidth=2, color='red')
+ax2.axhline(-zThreshold, linestyle='--', linewidth=2, color='red')
+ax2.axhline(0, linestyle='--', linewidth=2, color='grey')
+ax2.plot(zPltDates, pltZScore, label='Z-Score', linewidth=2)
+ax2.scatter(shortDates, shortZScores, marker='v', color='red', label='Short Entry')
+ax2.scatter(longDates, longZScores, marker='^', color='green', label='Long Entry')
+ax2.scatter(exitDates, exitZScores, marker='o', color='orange', label='Exit Signal')
 
 #labels
-ax.set_title('Z-Score Spread')
-ax.set_xlabel('Date')
-ax.set_ylabel('Z-Score')
-ax.legend()
+ax2.set_title('Z-Score Spread')
+ax2.set_xlabel('Date')
+ax2.set_ylabel('Z-Score')
+ax2.legend()
 
-ax.ticklabel_format(useOffset=False, axis='y')
+ax2.ticklabel_format(useOffset=False, axis='y')
 
 # save it
-fig.tight_layout()
+fig2.tight_layout()
 plt.savefig('zscore_plot.png', bbox_inches='tight')
 plt.show()
 
